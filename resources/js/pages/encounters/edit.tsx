@@ -1,3 +1,6 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { Button } from '@/components/ui/button';
+
 type PatientSummary = {
     id: string;
     patient_code: string;
@@ -30,8 +33,26 @@ export default function EditEncounter({
     treatment_statuses: Array<{ id: string; label: string; slug: string }>;
     available_beds: Array<{ id: string; ward_id: string; ward_code: string; number: string; label: string }>;
 }) {
+    const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        router.put(`/encounters/${encounter.id}`, formData, {
+            preserveState: true,
+        });
+    };
+
+    const discharge = () => {
+        if (confirm('Are you sure you want to discharge this patient? This action cannot be undone.')) {
+            router.delete(`/encounters/${encounter.id}/discharge`, {
+                preserveState: true,
+            });
+        }
+    };
+
     return (
         <div className="space-y-6">
+            <Head title="Update admission" />
+
             <div className="rounded-xl border bg-card p-6 shadow-sm">
                 <h1 className="text-2xl font-semibold">Update admission</h1>
                 <p className="mt-2 text-sm text-muted-foreground">
@@ -39,9 +60,7 @@ export default function EditEncounter({
                 </p>
             </div>
 
-            <form method="post" action={`/encounters/${encounter.id}`} className="space-y-6 rounded-xl border bg-card p-6 shadow-sm">
-                <input type="hidden" name="_token" value={typeof document !== 'undefined' ? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '') : ''} />
-                <input type="hidden" name="_method" value="put" />
+            <form onSubmit={submitEdit} className="space-y-6 rounded-xl border bg-card p-6 shadow-sm">
                 <input type="hidden" name="patient_id" value={patient.id} />
 
                 <div className="rounded-lg border bg-muted/50 p-4">
@@ -121,19 +140,21 @@ export default function EditEncounter({
                 </div>
             </form>
 
-            <form method="post" action={`/encounters/${encounter.id}/discharge`} className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
-                <input type="hidden" name="_token" value={typeof document !== 'undefined' ? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '') : ''} />
-                <input type="hidden" name="_method" value="delete" />
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
                 <div className="flex items-center justify-between gap-4">
                     <div>
                         <p className="font-medium text-destructive">Discharge patient</p>
                         <p className="text-sm text-muted-foreground">Closes the active bed allocation, returns the bed to available and marks the admission as complete.</p>
                     </div>
-                    <button type="submit" className="rounded-md bg-destructive px-4 py-2 text-destructive-foreground">
+                    <Button
+                        type="button"
+                        variant="destructive"
+                        onClick={discharge}
+                    >
                         Discharge
-                    </button>
+                    </Button>
                 </div>
-            </form>
+            </div>
         </div>
     );
 }

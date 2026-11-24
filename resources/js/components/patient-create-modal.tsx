@@ -82,6 +82,7 @@ export default function PatientCreateModal({
                 ?.getAttribute('content');
             const response = await fetch(PatientController.store.url(), {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',

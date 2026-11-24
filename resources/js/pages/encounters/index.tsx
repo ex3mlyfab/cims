@@ -2,6 +2,15 @@ import { Head, Link, router } from '@inertiajs/react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
     Table,
@@ -11,7 +20,8 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 
 type AdmissionRecord = {
     id: string;
@@ -53,6 +63,8 @@ export default function EncountersIndex({
         links: Array<{ url: string | null; label: string; active: boolean }>;
     };
 }) {
+    const [dischargeTarget, setDischargeTarget] = useState<AdmissionRecord | null>(null);
+
     const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const formData = new FormData(event.currentTarget);
@@ -198,9 +210,63 @@ export default function EncountersIndex({
                                             )}
                                         </TableCell>
                                         <TableCell>
-                                            <Link href={`/encounters/${encounter.id}/edit`} className="text-sm font-medium text-primary">
-                                                Edit
-                                            </Link>
+                                            <div className="flex items-center gap-2">
+                                                <Link href={`/encounters/${encounter.id}/edit`} className="text-sm font-medium text-primary">
+                                                    Edit
+                                                </Link>
+                                                {encounter.is_active && (
+                                                    <Dialog
+                                                        open={dischargeTarget?.id === encounter.id}
+                                                        onOpenChange={(open) => {
+                                                            if (!open) {
+                                                                setDischargeTarget(null);
+                                                            }
+                                                        }}
+                                                    >
+                                                        <DialogTrigger asChild>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setDischargeTarget(encounter)}
+                                                                className="text-sm font-medium text-destructive hover:underline"
+                                                            >
+                                                                Discharge
+                                                            </button>
+                                                        </DialogTrigger>
+                                                        <DialogContent>
+                                                            <DialogHeader>
+                                                                <DialogTitle>Discharge patient</DialogTitle>
+                                                                <DialogDescription>
+                                                                    This will close the active bed allocation, return the bed to available and mark the admission as complete. This action cannot be undone.
+                                                                </DialogDescription>
+                                                            </DialogHeader>
+                                                            <div className="rounded-lg border bg-muted/50 p-4">
+                                                                <p className="text-xs uppercase tracking-wide text-muted-foreground">Patient</p>
+                                                                <p className="mt-1 font-medium">{encounter.patient.fullname}</p>
+                                                                <p className="text-sm text-muted-foreground">{encounter.patient.patient_code} · {encounter.ward.code} · {encounter.ward.name}</p>
+                                                            </div>
+                                                            <DialogFooter>
+                                                                <DialogTrigger asChild>
+                                                                    <Button type="button" variant="outline">Cancel</Button>
+                                                                </DialogTrigger>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="destructive"
+                                                                    onClick={() => {
+                                                                        router.delete(`/encounters/${encounter.id}/discharge`, {
+                                                                            preserveState: true,
+                                                                            onError: () => setDischargeTarget(null),
+                                                                            onSuccess: () => setDischargeTarget(null),
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                                    Discharge
+                                                                </Button>
+                                                            </DialogFooter>
+                                                        </DialogContent>
+                                                    </Dialog>
+                                                )}
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
