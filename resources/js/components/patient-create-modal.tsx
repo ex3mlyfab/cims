@@ -14,6 +14,33 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 
+/**
+ * Resolve CSRF headers for the raw fetch below. The `XSRF-TOKEN` cookie is
+ * refreshed on every response, so it stays valid even when the page has been
+ * open a while (the `<meta>` token only updates on a full page load and can go
+ * stale after the session rotates — the cause of the first-submit 419). Laravel
+ * decrypts `X-XSRF-TOKEN`; the meta fallback uses the raw `X-CSRF-TOKEN`.
+ */
+function csrfHeaders(): Record<string, string> {
+    const cookie = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('XSRF-TOKEN='));
+
+    if (cookie) {
+        return {
+            'X-XSRF-TOKEN': decodeURIComponent(
+                cookie.slice('XSRF-TOKEN='.length),
+            ),
+        };
+    }
+
+    const meta = document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content');
+
+    return meta ? { 'X-CSRF-TOKEN': meta } : {};
+}
+
 export type PatientOption = {
     id: string;
     patient_code: string;
@@ -77,19 +104,26 @@ export default function PatientCreateModal({
         setIsCreating(true);
 
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content');
-            const response = await fetch(PatientController.store.url(), {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
-                },
-                body: JSON.stringify(form.data),
-            });
+            const post = () =>
+                fetch(PatientController.store.url(), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify(form.data),
+                });
+
+            let response = await post();
+
+            // A stale token (e.g. the page was loaded before the session
+            // rotated) yields a one-off 419; the response refreshes the
+            // XSRF-TOKEN cookie, so a single retry succeeds transparently.
+            if (response.status === 419) {
+                response = await post();
+            }
 
             const result = await response.json();
 
