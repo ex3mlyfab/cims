@@ -532,4 +532,99 @@ class UserManagementTest extends TestCase
 
         $this->assertCount(5, $user->roles);
     }
+
+    public function test_index_is_paginated(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $actor = $this->admin();
+
+        User::factory()->count(30)->create();
+
+        $this->actingAs($actor)
+            ->get(route('users.index', absolute: false))
+            ->assertInertia(fn ($page) => $page
+                ->has('users', 25)
+                ->where('pagination.total', 31)
+                ->where('pagination.last_page', 2)
+                ->where('pagination.current_page', 1));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['page' => 2], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 6));
+    }
+
+    public function test_index_search_matches_name_username_and_email(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $actor = $this->admin();
+
+        User::factory()->create([
+            'name' => 'Amara Okafor',
+            'username' => 'amara',
+            'email' => 'amara@example.com',
+        ]);
+        User::factory()->create([
+            'name' => 'John Doe',
+            'username' => 'jdoe',
+            'email' => 'john@example.com',
+        ]);
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['q' => 'Amara'], absolute: false))
+            ->assertInertia(fn ($page) => $page
+                ->has('users', 1)
+                ->where('users.0.name', 'Amara Okafor'));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['q' => 'AMARA'], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 1));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['q' => 'john@example.com'], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 1));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['q' => 'zzz nope'], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 0));
+    }
+
+    public function test_index_filters_by_role(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $actor = $this->admin();
+
+        User::factory()->create(['name' => 'Nurse One'])->assignRole('nurse');
+        User::factory()->create(['name' => 'Nurse Two'])->assignRole('nurse');
+        User::factory()->create(['name' => 'Ward One'])->assignRole('ward manager');
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['role' => 'nurse'], absolute: false))
+            ->assertInertia(fn ($page) => $page
+                ->has('users', 2)
+                ->where('filters.role', 'nurse'));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['role' => 'ward manager'], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 1));
+    }
+
+    public function test_index_filters_by_status(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $actor = $this->admin();
+
+        User::factory()->create(['name' => 'Active One']);
+        $deactivated = User::factory()->create(['name' => 'Deactivated One']);
+        $deactivated->forceFill(['deactivated_at' => now()])->save();
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['status' => 'active'], absolute: false))
+            ->assertInertia(fn ($page) => $page
+                ->has('users', 2)
+                ->where('filters.status', 'active'));
+
+        $this->actingAs($actor)
+            ->get(route('users.index', ['status' => 'deactivated'], absolute: false))
+            ->assertInertia(fn ($page) => $page->has('users', 1));
+    }
 }

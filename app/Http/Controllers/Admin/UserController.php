@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Ward;
 use App\Services\UserService;
+use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Password;
 use Inertia\Inertia;
@@ -19,26 +20,74 @@ use Inertia\Response;
  */
 class UserController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $users = User::query()
+        $query = trim((string) $request->query('q', ''));
+        $role = $request->query('role', '');
+        $status = $request->query('status', 'all');
+
+        $paginatedUsers = User::query()
             ->with('roles:id,name', 'wards:id,name')
+            ->when($query !== '', function ($builder) use ($query): void {
+                $term = '%'.$query.'%';
+
+                $builder->where(function ($inner) use ($term): void {
+                    $inner->where('name', 'like', $term)
+                        ->orWhere('username', 'like', $term)
+                        ->orWhere('email', 'like', $term);
+                });
+            })
+            ->when($role !== '', fn ($builder) => $builder->whereHas('roles', fn ($roles) => $roles->where('name', $role)))
+            ->when($status === 'active', fn ($builder) => $builder->whereNull('deactivated_at'))
+            ->when($status === 'deactivated', fn ($builder) => $builder->whereNotNull('deactivated_at'))
             ->orderBy('deactivated_at')
             ->orderBy('name')
-            ->get()
-            ->map(static function (User $user): array {
-                return [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'username' => $user->username,
-                    'email' => $user->email,
-                    'roles' => $user->roles->pluck('name')->all(),
-                    'wards' => $user->wards->pluck('name')->all(),
-                    'deactivated' => $user->isDeactivated(),
-                ];
-            });
+            ->paginate(25)
+            ->appends($request->query());
 
-        return Inertia::render('users/index', ['users' => $users]);
+        $users = $paginatedUsers->through(static function (User $user): array {
+            return [
+                'id' => $user->id,
+                'name' => $user->name,
+                'username' => $user->username,
+                'email' => $user->email,
+                'roles' => $user->roles->pluck('name')->all(),
+                'wards' => $user->wards->pluck('name')->all(),
+                'deactivated' => $user->isDeactivated(),
+            ];
+        });
+
+        return Inertia::render('users/index', [
+            'users' => $users->items(),
+            'query' => $query,
+            'filters' => ['role' => $role, 'status' => $status],
+            'pagination' => [
+                'current_page' => $paginatedUsers->currentPage(),
+                'last_page' => $paginatedUsers->lastPage(),
+                'total' => $paginatedUsers->total(),
+                'links' => array_merge(
+                    [
+                        [
+                            'url' => $paginatedUsers->previousPageUrl(),
+                            'label' => 'Previous',
+                            'active' => false,
+                        ],
+                    ],
+                    array_map(static fn (int $page): array => [
+                        'url' => $paginatedUsers->url($page),
+                        'label' => (string) $page,
+                        'active' => $page === $paginatedUsers->currentPage(),
+                    ], range(1, $paginatedUsers->lastPage())),
+                    [
+                        [
+                            'url' => $paginatedUsers->nextPageUrl(),
+                            'label' => 'Next',
+                            'active' => false,
+                        ],
+                    ],
+                ),
+            ],
+        ]);
     }
 
     public function create(): Response

@@ -9,6 +9,22 @@ export type UserRecord = {
     deactivated: boolean;
 };
 
+/** Server payload for the users index (paginated, searchable, filterable). */
+export type UsersIndexProps = {
+    users: UserRecord[];
+    query: string;
+    filters: {
+        role: string;
+        status: string;
+    };
+    pagination: {
+        current_page: number;
+        last_page: number;
+        total: number;
+        links: Array<{ url: string | null; label: string; active: boolean }>;
+    };
+};
+
 /** Assignable role options in user forms. */
 export type RoleOption = {
     id: string;
